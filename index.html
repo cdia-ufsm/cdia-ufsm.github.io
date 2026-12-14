@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Mapa interativo das disciplinas e pré-requisitos do curso de Ciência de Dados e Inteligência Artificial da UFSM, Campus Cachoeira do Sul.">
+  <title>Disciplinas e pré-requisitos — CDIA/UFSM</title>
+  <link rel="stylesheet" href="./mapa_pre_requisitos_cdia_ufsm.css">
+  <script src="./mapa_pre_requisitos_cdia_ufsm.js" defer></script>
+</head>
+<body>
+<div id="cdia-prereq-map" class="cdia-prereq-map">
+  <header>
+    <h1>Disciplinas e pré-requisitos</h1>
+    <p>Explore as relações entre as disciplinas do curso de Ciência de Dados e Inteligência Artificial da UFSM, Campus Cachoeira do Sul. Selecione uma disciplina para ver os requisitos diretos e os caminhos indiretos até ela.</p>
+  </header>
+  <main>
+    <div class="facts" aria-label="Resumo do currículo">
+      <div class="fact"><strong>35</strong> disciplinas</div>
+      <div class="fact"><strong>8</strong> semestres ideais</div>
+      <div class="fact">Setas indicam <strong>pré-requisito → disciplina</strong></div>
+    </div>
+    <div class="toolbar">
+      <div class="search">
+        <label for="cdia-map-search">Buscar disciplina</label>
+        <input id="cdia-map-search" type="search" placeholder="Nome ou código">
+      </div>
+      <div>
+        <label for="cdia-map-semesterFilter">Semestre ideal</label>
+        <select id="cdia-map-semesterFilter"><option value="all">Todos os semestres</option></select>
+      </div>
+      <div>
+        <label for="cdia-map-areaFilter">Área</label>
+        <select id="cdia-map-areaFilter"><option value="all">Todas as áreas</option></select>
+      </div>
+      <label class="showall" for="cdia-map-showAll"><input id="cdia-map-showAll" type="checkbox"> Mostrar todas as setas</label>
+      <button id="cdia-map-reset" class="secondary" type="button">Limpar filtros</button>
+    </div>
+    <div id="cdia-map-legend" class="legend" aria-label="Legenda das áreas"></div>
+    <section id="cdia-map-detail" class="detail" aria-live="polite"></section>
+    <p id="cdia-map-status" class="status" role="status">Selecione uma disciplina para consultar os pré-requisitos diretos e indiretos.</p>
+    <div class="board-scroll" aria-label="Mapa das disciplinas por semestre">
+      <div id="cdia-map-canvas" class="canvas">
+        <svg id="cdia-map-arrows" class="arrows" aria-hidden="true"></svg>
+        <div id="cdia-map-grid" class="grid"></div>
+      </div>
+    </div>
+  </main>
+  <footer>Informações organizadas a partir da <a href="https://www.ufsm.br/cursos/graduacao/cachoeira-do-sul/ciencia-de-dados-e-inteligencia-artificial/informacoes-do-curriculo" target="_blank" rel="noopener noreferrer">estrutura curricular publicada pela UFSM</a>.</footer>
+</div>
+</body>
+</html>
