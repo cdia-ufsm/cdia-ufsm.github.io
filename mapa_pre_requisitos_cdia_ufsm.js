@@ -48,9 +48,51 @@ const courses=[
  {id:"CSCDIA00023",name:"Trabalho de Conclusão de Curso I",sem:7,area:"projeto"},
  {id:"CSCDIA00026",name:"Trabalho de Conclusão de Curso II",sem:8,area:"projeto"}
 ];
+const workload={
+  CSEA4130:[60,0],
+  CSCDIA00002:[60,0],
+  CSCDIA00016:[30,0],
+  CSCDIA00001:[30,30],
+  CSCDIA00030:[45,15],
+  CSCEN4096:[60,0],
+  CSCEN4098:[60,0],
+  CSCDIA00004:[30,30],
+  CSCDIA00003:[45,15],
+  CSCDIA00005:[60,0],
+  CSCDIA00007:[45,15],
+  CSCEN4099:[60,0],
+  CSCDIA00008:[45,15],
+  CSCDIA00006:[45,15],
+  CSCEN4100:[30,30],
+  CSCDIA00009:[45,15],
+  CSCDIA00010:[45,15],
+  CSCDIA00017:[45,15],
+  CSCDIA00027:[0,180],
+  CSCDIA00011:[45,15],
+  CSCDIA00015:[45,15],
+  CSCDIA00018:[45,45],
+  CSCDIA00012:[60,0],
+  CSCDIA00014:[30,30],
+  CSCDIA00013:[45,15],
+  CSCDIA00019:[45,45],
+  CSCDIA00020:[45,15],
+  CSCDIA00022:[30,30],
+  CSCDIA00028:[0,180],
+  CSCDIA00021:[30,30],
+  CSCDIA00025:[30,30],
+  CSCDIA00029:[45,15],
+  CSCDIA00024:[30,30],
+  CSCDIA00023:[15,75],
+  CSCDIA00026:[15,75]
+};
+const eadHoursByCourse={
+ CSCDIA00002:60, CSCDIA00004:60,CSCDIA00007:15,CSCDIA00010:45,CSCDIA00011:15,
+ CSCDIA00012:30, CSCDIA00018:30,CSCDIA00019:30,CSCDIA00025:15
+};
+const flexibleSchedule=new Set(["CSCDIA00027","CSCDIA00028","CSCDIA00023","CSCDIA00026"]);
 const byId=Object.fromEntries(courses.map(c=>[c.id,c]));
 const grid=root.querySelector("#cdia-map-grid"),canvas=root.querySelector("#cdia-map-canvas"),svg=root.querySelector("#cdia-map-arrows");
-const detail=root.querySelector("#cdia-map-detail"),status=root.querySelector("#cdia-map-status");
+
 let selected=null, showAll=false;
 for(let s=1;s<=8;s++){
  const col=document.createElement("section");col.className="semester";col.dataset.sem=s;
@@ -60,96 +102,83 @@ for(let s=1;s<=8;s++){
 courses.forEach(c=>{
  const card=document.createElement("article");card.className="card";card.dataset.id=c.id;card.dataset.sem=c.sem;card.dataset.area=c.area;
  card.style.setProperty("--area",areas[c.area].color);
- card.innerHTML='<div class="card-title">'+c.name+'</div><div class="code">'+c.id+'</div><span class="count">'+(c.req?c.req.length+" pré-requisito"+(c.req.length>1?"s":""):"sem pré-requisito listado")+'</span>';
- card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label",c.name+", "+c.id);
+ const [theory,practice]=workload[c.id];
+ const eadHours=eadHoursByCourse[c.id];
+ const badges=[];
+ if(eadHours!==undefined)badges.push('<span class="badge badge-ead">EaD · '+eadHours+' h</span>');
+ if(flexibleSchedule.has(c.id))badges.push('<span class="badge badge-flex">Sem horário fixo</span>');
+ card.innerHTML='<div class="card-title">'+c.name+' <span class="inline-code">('+c.id+')</span></div><div class="hours">Teórica: '+theory+' h · Prática: '+practice+' h</div>'+(badges.length?'<div class="card-badges">'+badges.join("")+'</div>':"")+'<span class="count">'+(c.req?c.req.length+" pré-requisito"+(c.req.length>1?"s":""):"sem pré-requisito listado")+'</span>';
+ const label=c.name+", "+c.id+", teórica "+theory+" horas, prática "+practice+" horas"+(eadHours!==undefined?", EaD "+eadHours+" horas":"")+(flexibleSchedule.has(c.id)?", sem horário fixo":"");
+ card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label",label);
  card.addEventListener("click",()=>selectCourse(c.id));
  card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectCourse(c.id)}});
  root.querySelector('.semester[data-sem="'+c.sem+'"] .cards').appendChild(card);
 });
-const areaFilter=root.querySelector("#cdia-map-areaFilter"),semesterFilter=root.querySelector("#cdia-map-semesterFilter");
-Object.entries(areas).forEach(([key,a])=>{
- const o=document.createElement("option");o.value=key;o.textContent=a.label;areaFilter.appendChild(o);
+Object.values(areas).forEach(a=>{
  const k=document.createElement("span");k.className="key";k.innerHTML='<i class="dot" style="background:'+a.color+'"></i>'+a.label;root.querySelector("#cdia-map-legend").appendChild(k);
 });
-for(let s=1;s<=8;s++){const o=document.createElement("option");o.value=s;o.textContent=s+"º semestre";semesterFilter.appendChild(o)}
-function prereqText(id){const c=byId[id];return c?c.name+" ("+c.id+")":id}
 function getPrerequisiteData(id){
- const direct=new Set(byId[id].req||[]), pathsByAncestor=new Map();
- function visit(currentId,suffix,active){
-  if(active.has(currentId)||!byId[currentId])return;
-  const nextActive=new Set(active);nextActive.add(currentId);
-  (byId[currentId].req||[]).forEach(reqId=>{
-   const path=[reqId,currentId,...suffix];
-   if(!direct.has(reqId)){
-    if(!pathsByAncestor.has(reqId))pathsByAncestor.set(reqId,[]);
-    const paths=pathsByAncestor.get(reqId),key=path.join("|");
-    if(!paths.some(existing=>existing.join("|")===key))paths.push(path);
-   }
-   visit(reqId,[currentId,...suffix],nextActive);
+ const allAncestors=new Set();
+ function visit(courseId){
+  (byId[courseId]?.req||[]).forEach(reqId=>{
+   if(allAncestors.has(reqId))return;
+   allAncestors.add(reqId);visit(reqId);
   });
  }
- visit(id,[],new Set());
- return {direct:[...direct],pathsByAncestor,allAncestors:new Set([...direct,...pathsByAncestor.keys()])};
+ visit(id);
+ return {allAncestors};
 }
 function selectCourse(id){
- selected=id;
- const c=byId[id],data=getPrerequisiteData(id);
- const downstream=courses.filter(x=>(x.req||[]).includes(id));
- root.querySelectorAll(".card").forEach(el=>{el.classList.remove("selected","related","dimmed");if(el.dataset.id===id)el.classList.add("selected")});
- const involved=new Set([id,...data.allAncestors,...downstream.map(x=>x.id)]);
- root.querySelectorAll(".card").forEach(el=>{if(involved.has(el.dataset.id)&&el.dataset.id!==id)el.classList.add("related");else if(!involved.has(el.dataset.id))el.classList.add("dimmed")});
- const indirectPaths=[...data.pathsByAncestor.values()].flat();
- detail.classList.add("active");
- detail.innerHTML='<h2>'+c.name+'</h2><div class="meta">'+c.id+' · '+c.sem+'º semestre ideal · '+areas[c.area].label+'</div><div class="detailgrid"><div class="detailbox"><h3>Pré-requisitos diretos</h3>'+list(data.direct)+'</div><div class="detailbox"><h3>Pré-requisitos indiretos</h3>'+pathList(indirectPaths)+'</div><div class="detailbox"><h3>Disciplinas que dependem diretamente dela</h3>'+list(downstream.map(x=>x.id))+'</div></div>';
- status.textContent="Realçando a disciplina, seus pré-requisitos diretos e indiretos e as disciplinas que dependem diretamente dela.";
- drawArrows();detail.scrollIntoView({block:"nearest",behavior:"smooth"});
-}
-function list(ids){
- if(!ids.length)return '<p class="empty">Nenhuma disciplina listada.</p>';
- return '<ul class="rel-list">'+ids.map(id=>'<li><button class="course-link" data-go="'+id+'">'+prereqText(id)+'</button></li>').join("")+'</ul>';
-}
-function pathList(paths){
- if(!paths.length)return '<p class="empty">Nenhum pré-requisito indireto identificado.</p>';
- return '<ul class="rel-list">'+paths.map(path=>'<li class="prereq-path">'+path.map((id,index)=>(index?'<span class="path-separator" aria-hidden="true">→</span>':'')+'<button class="course-link" data-go="'+id+'">'+prereqText(id)+'</button>').join(" ")+'</li>').join("")+'</ul>';
-}
-detail.addEventListener("click",e=>{const b=e.target.closest("[data-go]");if(b)selectCourse(b.dataset.go)});
-function drawArrows(){
- svg.innerHTML="";
- const visible=new Set();
- if(showAll){courses.forEach(c=>(c.req||[]).forEach(id=>visible.add(id+"|"+c.id)))}
- else if(selected){
-  const ancestry=new Set([selected,...getPrerequisiteData(selected).allAncestors]);
-  courses.filter(c=>ancestry.has(c.id)).forEach(c=>(c.req||[]).forEach(id=>visible.add(id+"|"+c.id)));
-  courses.filter(c=>(c.req||[]).includes(selected)).forEach(c=>visible.add(selected+"|"+c.id));
+ if(selected===id){
+  selected=null;
+  root.querySelectorAll(".card").forEach(el=>{
+   el.classList.remove("selected","dimmed");
+   el.setAttribute("aria-pressed","false");
+  });
+  drawArrows();
+  return;
  }
- const box=canvas.getBoundingClientRect();svg.setAttribute("width",canvas.scrollWidth);svg.setAttribute("height",canvas.scrollHeight);svg.setAttribute("viewBox","0 0 "+canvas.scrollWidth+" "+canvas.scrollHeight);
+ selected=id;
+ const related=new Set([id,...getPrerequisiteData(id).allAncestors]);
+ courses.filter(c=>(c.req||[]).includes(id)).forEach(c=>related.add(c.id));
+ root.querySelectorAll(".card").forEach(el=>{
+  const active=el.dataset.id===id;
+  el.classList.toggle("selected",active);
+  el.classList.toggle("dimmed",!related.has(el.dataset.id));
+  el.setAttribute("aria-pressed",String(active));
+ });
+ drawArrows();
+}
+function drawArrows(){
+ svg.innerHTML='<defs><marker id="cdia-arrowhead" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 Z" fill="#315f7d"></path></marker><marker id="cdia-arrowhead-focus" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,4 L0,8 Z" fill="#d55e00"></path></marker></defs>';
+ const allEdges=new Set(),focusedEdges=new Set();
+ courses.forEach(c=>(c.req||[]).forEach(id=>allEdges.add(id+"|"+c.id)));
+ if(selected){
+  const ancestry=new Set([selected,...getPrerequisiteData(selected).allAncestors]);
+  courses.filter(c=>ancestry.has(c.id)).forEach(c=>(c.req||[]).forEach(id=>focusedEdges.add(id+"|"+c.id)));
+  courses.filter(c=>(c.req||[]).includes(selected)).forEach(c=>focusedEdges.add(selected+"|"+c.id));
+ }
+ const visible=showAll?allEdges:(selected?focusedEdges:new Set());
+ const box=canvas.getBoundingClientRect();
+ svg.setAttribute("width",canvas.scrollWidth);svg.setAttribute("height",canvas.scrollHeight);
+ svg.setAttribute("viewBox","0 0 "+canvas.scrollWidth+" "+canvas.scrollHeight);
  visible.forEach(key=>{
   const [from,to]=key.split("|"),a=root.querySelector('.card[data-id="'+from+'"]'),b=root.querySelector('.card[data-id="'+to+'"]');
-  if(!a||!b||a.classList.contains("hidden")||b.classList.contains("hidden"))return;
+  if(!a||!b)return;
   const ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();
   const x1=ar.right-box.left+canvas.scrollLeft,y1=ar.top-box.top+canvas.scrollTop+ar.height/2;
   const x2=br.left-box.left+canvas.scrollLeft,y2=br.top-box.top+canvas.scrollTop+br.height/2;
-  const dx=Math.max(18,(x2-x1)*.45),p=document.createElementNS("http://www.w3.org/2000/svg","path");
-  p.setAttribute("d","M "+x1+" "+y1+" C "+(x1+dx)+" "+y1+", "+(x2-dx)+" "+y2+", "+x2+" "+y2);
-  p.setAttribute("class","arrow"+(selected&&(selected===from||selected===to)?" focus":""));
+  const p=document.createElementNS("http://www.w3.org/2000/svg","path");
+  const lead=Math.min(12,Math.max(8,(x2-x1)*.18)),curveEnd=x2-lead,span=curveEnd-x1,dx=Math.max(12,span*.45);
+  p.setAttribute("d","M "+x1+" "+y1+" C "+(x1+dx)+" "+y1+", "+(curveEnd-dx)+" "+y2+", "+curveEnd+" "+y2+" L "+x2+" "+y2);
+  const focus=selected&&focusedEdges.has(key);
+  p.setAttribute("class","arrow"+(focus?" focus":""));
+  p.setAttribute("marker-end",focus?"url(#cdia-arrowhead-focus)":"url(#cdia-arrowhead)");
   svg.appendChild(p);
  });
 }
-function applyFilters(){
- const q=root.querySelector("#cdia-map-search").value.trim().toLocaleLowerCase("pt-BR"),s=semesterFilter.value,a=areaFilter.value;
- let n=0;root.querySelectorAll(".card").forEach(el=>{
-  const c=byId[el.dataset.id],match=(!q||(c.name+" "+c.id).toLocaleLowerCase("pt-BR").includes(q))&&(s==="all"||String(c.sem)===s)&&(a==="all"||c.area===a);
-  el.classList.toggle("hidden",!match);if(match)n++;
- });
- root.querySelectorAll(".semester").forEach(col=>{const any=[...col.querySelectorAll(".card")].some(x=>!x.classList.contains("hidden"));col.style.display=any?"":"none"});
- status.textContent=n+" de "+courses.length+" disciplinas exibidas.";
- drawArrows();
-}
-root.querySelector("#cdia-map-search").addEventListener("input",applyFilters);
-semesterFilter.addEventListener("change",applyFilters);areaFilter.addEventListener("change",applyFilters);
 root.querySelector("#cdia-map-showAll").addEventListener("change",e=>{showAll=e.target.checked;drawArrows()});
-root.querySelector("#cdia-map-reset").addEventListener("click",()=>{root.querySelector("#cdia-map-search").value="";semesterFilter.value="all";areaFilter.value="all";root.querySelector("#cdia-map-showAll").checked=false;showAll=false;selected=null;detail.classList.remove("active");root.querySelectorAll(".card").forEach(el=>el.classList.remove("selected","related","dimmed"));applyFilters()});
 window.addEventListener("resize",drawArrows);root.querySelector(".board-scroll").addEventListener("scroll",drawArrows);
-applyFilters();
+drawArrows();
 
 })();
